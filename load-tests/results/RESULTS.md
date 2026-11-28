@@ -55,6 +55,25 @@ Result: exactly **1** success, **999** `SEAT_UNAVAILABLE`, exactly 1 active row 
 `booking.created` outbox event. The same test with Redis unreachable (database guard only) gives the same
 result.
 
+## 4. Redis outage during a flash sale
+
+A first 500-user demo run (Redis on this laptop briefly slowed down) failed **281 requests with HTTP 500**:
+every cache read fell through to Postgres at once and event-service's 20-connection pool ran dry. Fix:
+a per-instance Caffeine L1 cache with single-flight loading in front of Redis, a 5 s circuit breaker for
+Redis, and 503 + `Retry-After` when the pool is exhausted. Re-test, harsher: 500 users for 2.5 minutes,
+**Redis killed 60 s in and restarted 51 s later**.
+
+| Metric | Before the fix (Redis slow) | After the fix (Redis killed) |
+|---|---|---|
+| Error rate (5xx / timeouts) | 0.376% (281 x HTTP 500) | **0.000%** |
+| Seats held or sold twice | 0 | **0** |
+| Holds decided by the Postgres index alone (Redis down) | n/a | 9,960 |
+| Availability reads: local L1 hits / DB loads | n/a | 49,826 / 2,776 |
+| Hold latency p50 / p95 / p99 | 4.8 / 932 / 2,765 ms | 5.8 / 1,627 / 1,664 ms |
+
+The p95/p99 come from the outage window: the gateway rate limiter and the seat-lock client still wait for
+Redis connection timeouts. Next step: the same circuit breaker there.
+
 ## Reproduce
 
 ```bash

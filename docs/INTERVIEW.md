@@ -137,9 +137,19 @@ Every hold evicts that event's availability, so during the sale the hit ratio dr
 coalesce evictions per event (at most one per 500 ms), keep live per-section counters in Redis with
 `INCR/DECR`, or accept a 1-2 s TTL for availability since the booking path is authoritative anyway.
 
-**23. Redis is down: what happens to reads?**
-A custom `CacheErrorHandler` treats Redis errors as misses, so reads go to Postgres. Readiness only depends on
-the database, so the service stays in rotation.
+**23. Redis is down: what happens to reads?** (a load-test finding)
+My first version treated a Redis error as a cache miss and went to Postgres. Correct, but in a 500-user
+demo where Redis slowed down, ~300 availability reads/s hit Postgres at once, the 20-connection pool ran
+dry and 281 requests got HTTP 500. The fix: a tiny per-instance Caffeine cache (1 s TTL for seat data) in
+front of Redis with single-flight loading (concurrent misses share one CompletableFuture, which also avoids
+pinning virtual threads on Java 21's synchronized blocks), a 5 s circuit breaker that skips Redis after an
+error, and 503 + Retry-After when the pool is still exhausted. Re-tested by killing Redis mid-sale: 0 errors,
+0 double bookings, 49,826 reads served locally against 2,776 DB loads. A unit test also caught an overflow
+bug in my breaker (`nanoTime() - Long.MIN_VALUE`) that would have bypassed Redis forever.
+
+**23b. What did you NOT fix?**
+During the outage p95 rose to ~1.6 s because the gateway rate limiter and the seat-lock client still wait
+for Redis connection timeouts. They need the same circuit breaker; correctness was never affected.
 
 ## API and security
 
@@ -189,7 +199,7 @@ letters, a growing outbox, high lag, high p99, and Redis lock fallback.
 
 ## Resume bullets
 
-Measured numbers are filled in; replace the two `[...]` placeholders.
+Measured numbers and the repo link are filled in.
 
 - Built **TicketFlow**, a ticket-booking platform of 5 Spring Boot microservices (Java 21, Kafka, PostgreSQL,
   Redis), that sustained **1,000 concurrent users at 1,353 req/s with a p99 seat-hold latency of 96 ms and
@@ -200,7 +210,7 @@ Measured numbers are filled in; replace the two `[...]` placeholders.
   dead-letter topics**; replaying duplicate messages produced 0 duplicate charges and 0 duplicate emails.
 - Cut database load **by 95.5%** (2.375 to 0.106 SQL statements per request) and p50 read latency 6x with
   Redis caching and after-commit invalidation; added Prometheus/Grafana dashboards and alerts for lock
-  contention and Kafka consumer lag. **[GitHub link] · [Month Year]**
+  contention and Kafka consumer lag. **github.com/desiscientist/ticketflow · November 2026**
 
 ### Numbers to note
 
@@ -210,7 +220,7 @@ Measured numbers are filled in; replace the two `[...]` placeholders.
 | p99 booking (seat-hold) latency | 96 ms at 1,000 concurrent users |
 | Drop in database load from caching | 95.5% fewer SQL statements per read request |
 | Requests per second in the k6 test | 1,353 req/s at 1,000 users (peak 1,486 req/s at 2,000) |
-| GitHub link and month finished | [your repo URL] · November 2026 |
+| GitHub link and month finished | https://github.com/desiscientist/ticketflow · November 2026 |
 
 These were measured natively on one laptop. If you re-run in Docker after setup, update the numbers with
 your own results so they match what you can demonstrate.

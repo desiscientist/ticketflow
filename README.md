@@ -12,6 +12,7 @@ JUnit 5 / Mockito / Testcontainers · k6 · Prometheus / Grafana
 | Seat-hold latency at 1,000 concurrent users | p50 **4 ms**, p95 **40 ms**, p99 **96 ms** |
 | 1,000 threads racing for one seat | exactly **1** winner, with or without Redis |
 | Database load removed by caching | **95.5%** fewer SQL statements per read (2.375 to 0.106) |
+| Redis killed mid flash sale | **0 errors, 0 double bookings** |
 
 Details and method: [load-tests/results/RESULTS.md](load-tests/results/RESULTS.md).
 
