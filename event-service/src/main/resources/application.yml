@@ -1,0 +1,83 @@
+spring:
+  application:
+    name: event-service
+  threads:
+    virtual:
+      enabled: true             # Java 21 virtual threads: a blocked DB call no longer pins an OS thread
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/event_db}
+    username: ${DB_USER:ticketflow}
+    password: ${DB_PASSWORD:ticketflow}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: 3000  # fail fast instead of queueing forever when the pool is exhausted
+
+  jpa:
+    open-in-view: false         # no lazy loading from controllers: queries happen in the service layer only
+    hibernate:
+      ddl-auto: validate        # Flyway owns the schema; Hibernate only checks that it matches
+    properties:
+      hibernate:
+        generate_statistics: true   # feeds hibernate_* metrics (we count SQL statements to measure caching)
+        jdbc:
+          batch_size: 100
+
+  flyway:
+    enabled: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms            # a slow Redis must not make reads slower than Postgres itself
+      connect-timeout: 500ms
+
+  cache:
+    type: ${CACHE_TYPE:redis}   # set CACHE_TYPE=none to measure the uncached baseline
+    # The cache manager itself (local L1 + Redis L2) is built in CacheConfig; it publishes
+    # cache_gets_total{name, result="hit"|"miss", tier="local"|"redis"|"none"}.
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: event-service
+      auto-offset-reset: earliest
+    listener:
+      concurrency: 3
+
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,caches
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        readiness:
+          # Only Postgres decides readiness. Redis is an optimisation: if it is down we
+          # serve from the database, so it must not take the service out of rotation.
+          include: readinessState,db
+  health:
+    redis:
+      enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: ${spring.application.name}
+  info:
+    env:
+      enabled: true
+
+info:
+  service: event-service
+  description: Events, venues and seat maps

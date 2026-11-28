@@ -1,0 +1,10 @@
+target/
+.idea/
+*.iml
+.vscode/
+*.log
+.env
+!.mvn/wrapper/maven-wrapper.properties
+
+# Overwritten by every k6 run; the named result files are kept.
+load-tests/results/flash-sale.json

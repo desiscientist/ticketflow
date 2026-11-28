@@ -1,0 +1,80 @@
+spring:
+  application:
+    name: payment-service
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/payment_db}
+    username: ${DB_USER:ticketflow}
+    password: ${DB_PASSWORD:ticketflow}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: 3000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        linger.ms: 5
+    consumer:
+      group-id: payment-service
+      auto-offset-reset: earliest
+      # A charge can take ~2 s. With the default 500 records per poll, one poll could take
+      # longer than max.poll.interval.ms (5 min); Kafka would then think we died and rebalance,
+      # and the records would be processed again. Small batches keep each poll short.
+      max-poll-records: 20
+
+ticketflow:
+  payment:
+    concurrency: 6
+    gateway:
+      success-rate: ${PAYMENT_SUCCESS_RATE:0.8}
+      min-delay-ms: 50
+      max-delay-ms: 300
+      slow-call-rate: ${PAYMENT_SLOW_CALL_RATE:0.02}   # share of calls that exceed the client timeout
+      slow-call-delay-ms: 3000
+      client-timeout-ms: 2000
+  kafka:
+    retry:
+      initial-interval-ms: 1000   # timeouts: retry after 1s, 2s, 4s, 8s, then DLT
+      max-retries: 4
+
+server:
+  port: ${SERVER_PORT:8083}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        readiness:
+          include: readinessState,db
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  info:
+    env:
+      enabled: true
+
+info:
+  service: payment-service
+  description: Simulated, idempotent payments

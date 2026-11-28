@@ -1,0 +1,4 @@
+# Store and check out everything with LF: the Dockerfile, mvnw and *.sh run inside Linux containers.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.jar binary

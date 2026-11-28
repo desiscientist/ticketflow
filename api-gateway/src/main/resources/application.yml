@@ -1,0 +1,89 @@
+spring:
+  application:
+    name: api-gateway
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+      connect-timeout: 500ms
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Fail fast when a service is down or slow: 503 (can't connect) / 504 (too slow),
+          # instead of holding the client's connection open indefinitely.
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+          # Downstream URLs come from env vars: "localhost" when you run from the IDE,
+          # Docker service names (http://event-service:8081) inside Compose.
+          routes:
+            - id: bookings
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/bookings, /api/bookings/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    # Token bucket per user: refills 5 tokens/s, holds at most 10.
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_BOOKINGS_PER_SEC:5}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BOOKINGS_BURST:10}
+                    key-resolver: "#{@userKeyResolver}"
+            - id: events
+              uri: ${EVENT_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/events, /api/events/**, /api/venues, /api/venues/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_BROWSE_PER_SEC:50}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BROWSE_BURST:100}
+                    key-resolver: "#{@userKeyResolver}"
+          # NOTE: /internal/** is deliberately NOT routed: service-to-service endpoints
+          # are unreachable from outside.
+
+ticketflow:
+  auth:
+    # 32+ bytes. The default exists only so the project runs out of the box; set JWT_SECRET for real use.
+    jwt-secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    token-ttl: ${JWT_TTL:1h}
+    admin:
+      username: ${ADMIN_USERNAME:admin}
+      password: ${ADMIN_PASSWORD:admin-password-123}
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,gateway,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        readiness:
+          include: readinessState
+    gateway:
+      access: read-only
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        spring.cloud.gateway.requests: true
+    tags:
+      application: ${spring.application.name}
+  info:
+    env:
+      enabled: true
+
+info:
+  service: api-gateway
+  description: Single entry point for all client traffic

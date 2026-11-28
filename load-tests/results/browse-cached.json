@@ -1,0 +1,16 @@
+{
+  "test": "browse-cache",
+  "label": "cached",
+  "targetRate": 400,
+  "browseRequests": 12001,
+  "requestsPerSecond": 385,
+  "latencyMs": {
+    "p50": 3.6973,
+    "p95": 35.632279999999994,
+    "p99": 153.39238000000037
+  },
+  "dbStatements": 1275,
+  "dbStatementsPerRequest": 0.10624114657111908,
+  "cacheHitRatio": 0.9862511457378552,
+  "errorRate": 0
+}

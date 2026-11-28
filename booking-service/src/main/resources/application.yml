@@ -1,0 +1,93 @@
+spring:
+  application:
+    name: booking-service
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/booking_db}
+    username: ${DB_USER:ticketflow}
+    password: ${DB_PASSWORD:ticketflow}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:30}
+      connection-timeout: 3000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+  flyway:
+    enabled: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms            # if Redis hangs, fall back to the DB guard quickly
+      connect-timeout: 500ms
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all                 # a message counts as sent only when every in-sync replica has it
+      properties:
+        enable.idempotence: true  # broker drops producer retries' duplicates
+        linger.ms: 5              # tiny batching window: higher throughput, ~5 ms latency
+    consumer:
+      group-id: booking-service
+      auto-offset-reset: earliest
+    listener:
+      concurrency: 3
+
+ticketflow:
+  booking:
+    hold-duration: ${HOLD_DURATION:5m}
+    lock-grace: 60s
+    expiry-sweep-interval-ms: 5000
+    lock:
+      fail-open: true           # Redis down => rely on the DB unique index instead of rejecting bookings
+  event-service:
+    base-url: ${EVENT_SERVICE_URL:http://localhost:8081}
+    catalog-cache-ttl: 5m
+  outbox:
+    poll-interval-ms: 100
+    batch-size: 200
+
+server:
+  port: ${SERVER_PORT:8082}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        readiness:
+          include: readinessState,db
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: ${spring.application.name}
+  info:
+    env:
+      enabled: true
+
+info:
+  service: booking-service
+  description: Seat holds and the booking state machine

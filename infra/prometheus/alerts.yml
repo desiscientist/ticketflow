@@ -1,0 +1,45 @@
+# Alert rules (visible under Alerts in the Prometheus UI; wire up Alertmanager to page someone).
+groups:
+  - name: ticketflow
+    rules:
+      - alert: ServiceDown
+        expr: up{job="ticketflow"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.instance }} is not responding to scrapes"
+
+      - alert: MessagesDeadLettered
+        expr: increase(ticketflow_kafka_dead_letters_total[5m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.application }} sent messages from {{ $labels.topic }} to the DLT"
+
+      - alert: OutboxBacklogGrowing
+        # Rows waiting to be published: Kafka is down or the relay is stuck.
+        expr: ticketflow_outbox_pending > 1000
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.application }} has {{ $value }} unpublished outbox rows"
+
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (application, topic) (kafka_consumer_fetch_manager_records_lag) > 5000
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.application }} is {{ $value }} messages behind on {{ $labels.topic }}"
+
+      - alert: HoldLatencyHigh
+        expr: histogram_quantile(0.99, sum by (le) (rate(ticketflow_booking_hold_seconds_bucket[1m]))) > 0.5
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "p99 seat-hold latency is {{ $value | humanizeDuration }}"
+
+      - alert: RedisLockFallback
+        # Seat locks are failing open to the database guard: correct but slower.
+        expr: rate(ticketflow_seat_lock_attempts_total{result="redis_unavailable"}[1m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Redis is unavailable; seat holds rely on the Postgres unique index"

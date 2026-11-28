@@ -1,0 +1,2 @@
+com.ticketflow.common.kafka.TicketflowKafkaAutoConfiguration
+com.ticketflow.common.web.TicketflowWebAutoConfiguration

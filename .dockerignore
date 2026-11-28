@@ -1,0 +1,9 @@
+**/target
+.git
+.idea
+.vscode
+**/*.iml
+*.log
+load-tests
+docs
+infra

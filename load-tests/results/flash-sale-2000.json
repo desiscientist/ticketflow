@@ -1,0 +1,22 @@
+{
+  "test": "flash-sale",
+  "peakConcurrentUsers": 2000,
+  "durationSeconds": 88,
+  "requests": 130277,
+  "requestsPerSecond": 1486,
+  "allRequestsLatencyMs": {
+    "p50": 80.5398,
+    "p95": 1214.7054999999998,
+    "p99": 2865.3956720000033
+  },
+  "holdLatencyMs": {
+    "p50": 79.5053,
+    "p95": 1220.8621649999998,
+    "p99": 2863.811278999994
+  },
+  "holdAttempts": 64138,
+  "holdsCreated": 4094,
+  "holdsRejectedSeatTaken": 60044,
+  "holdsRateLimited": 0,
+  "errorRate": 0
+}
